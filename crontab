@@ -1,0 +1,5 @@
+* * * * * /usr/local/bin/disk_monitor.sh >> /var/log/monitoring/monitoring.log 2>&1
+* * * * * /usr/local/bin/ram_monitor.sh >> /var/log/monitoring/monitoring.log 2>&1
+* * * * * /usr/local/bin/log_watcher.sh >> /var/log/monitoring/monitoring.log 2>&1
+
+
