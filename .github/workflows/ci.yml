@@ -1,0 +1,70 @@
+name: CI/CD Smoke Tests & Docker Build
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  smoke-tests:
+    # Заморожуємо версію хмарного раннера від GitHub, щоб уникнути 'latest'
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Prepare environment file
+        run: cp .env.example .env
+
+      - name: Validate Docker Compose Configuration
+        run: docker compose config
+
+      - name: Start Infrastructure
+        run: docker compose up -d --build
+
+      - name: Wait for services to initialize
+        run: sleep 15
+
+      - name: Verify containers are running
+        run: |
+          docker compose ps
+          if [ $(docker compose ps --filter "status=running" -q | wc -l) -ne 3 ]; then
+            echo "Помилка: Не всі контейнери запустилися!"
+            exit 1
+          fi
+
+      - name: Check if WordPress Web Service Responds
+        run: |
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080)
+          if [ "$HTTP_STATUS" != "200" ] && [ "$HTTP_STATUS" != "302" ]; then
+            echo "Помилка: Сайт лежить!"
+            exit 1
+          fi
+
+      - name: Tear down Infrastructure
+        run: docker compose down
+
+  build-and-push:
+    needs: smoke-tests
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Monitoring Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          # Замість latest використовуємо твій тег V0.1 та унікальний SHA коміту
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/wordpress_monitoring:V0.1
+            ${{ secrets.DOCKERHUB_USERNAME }}/wordpress_monitoring:${{ github.sha }}
